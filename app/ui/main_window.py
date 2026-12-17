@@ -661,21 +661,25 @@ class MainWindow(QMainWindow):
     def _explain_models(self) -> None:
         """Name the missing files, and where they come from. Never fetch them.
 
-        These are twenty-gigabyte downloads. Offering to pull one behind a
-        progress bar would hide a decision the user should make with the size in
-        front of them, so this only ever tells them what is missing.
+        These are twenty-gigabyte downloads. EasyMiniDirector Setup offers them
+        with the size beside each tick box; this only says what is missing.
         """
-        if not self.preflight or not self.preflight.missing_models:
+        if self.preflight:
+            self._name_missing(self.preflight.missing_models)
+
+    def _name_missing(self, models: list) -> None:
+        if not models:
             return
         lines = [t("This ComfyUI cannot see these model files:"), ""]
-        for missing in self.preflight.missing_models:
+        for missing in models:
             lines.append(f"  • {missing.label}")
             lines.append(f"    {missing.filename}")
             if missing.alternatives:
                 lines.append(t("    You do have: {names}",
                                names=", ".join(missing.alternatives[:3])))
             lines.append("")
-        lines.append(t("They can be downloaded from:"))
+        lines.append(t("EasyMiniDirector Setup can download them for you. Or get them "
+                       "yourself from:"))
         lines.append(f"  {preflight.MODEL_SOURCE}")
         lines.append("")
         lines.append(t(
@@ -692,6 +696,11 @@ class MainWindow(QMainWindow):
         complaints = h3graph.problems(self.storyboard)
         if complaints:
             QMessageBox.information(self, APP_TITLE, "\n\n".join(complaints))
+            return
+
+        if (self.storyboard.uses_references and self.preflight
+                and self.preflight.missing_references):
+            self._name_missing(self.preflight.missing_references)
             return
 
         seed = self.seed_spin.value() if self.lock_seed.isChecked() else None

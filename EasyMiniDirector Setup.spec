@@ -51,14 +51,15 @@ a = Analysis(
            ('workflows', 'workflows'),
            ('assets/icons', 'assets/icons'),
            ('lang', 'lang')],
-    hiddenimports=[],
+    # Only to read ComfyUI's extra_model_paths.yaml; the program has no use for it.
+    hiddenimports=['yaml'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
     # The installer shows a log and a progress bar. It has no video preview and
     # opens no pictures, so Qt Multimedia - and the 14 MB of avcodec behind it -
     # and Pillow are dead weight here, even though the program needs both.
-    excludes=EXCLUDES + SETUP_ONLY_EXCLUDES,
+    excludes=[name for name in EXCLUDES if name != 'yaml'] + SETUP_ONLY_EXCLUDES,
     noarchive=False,
     optimize=0,
 )

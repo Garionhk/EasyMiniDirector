@@ -1,7 +1,7 @@
 {
   "1": {
     "inputs": {
-      "unet_name": "minimax h3\\minimax_h3_fl2va_int8_convrot.safetensors",
+      "unet_name": "minimax h3\\minimax_h3_fl2va_pruned_int8_convrot.safetensors",
       "weight_dtype": "default"
     },
     "class_type": "UNETLoader",
@@ -110,36 +110,6 @@
       "title": "💾 FINAL SAVE"
     }
   },
-  "15": {
-    "inputs": {
-      "decode": "latent2rgb (fast)",
-      "preview_target": "node",
-      "max_resolution": 512,
-      "preview_frames": 24,
-      "preview_fps": [
-        "5",
-        4
-      ],
-      "webp_quality": 80,
-      "every_n_steps": 1,
-      "max_preview_overhead": 25,
-      "suppress_default_preview": true,
-      "playback": "true speed",
-      "minimax_preview_ui": "",
-      "model": [
-        "5",
-        0
-      ],
-      "vae": [
-        "3",
-        0
-      ]
-    },
-    "class_type": "MiniMaxH3PreviewOverrideCS",
-    "_meta": {
-      "title": "🎯 Preview Override (live)"
-    }
-  },
   "16": {
     "inputs": {
       "unet_name": "minimax h3\\minimax_h3_ref2va_pruned_int8_convrot.safetensors",
@@ -218,7 +188,7 @@
       "steps": 10,
       "denoise": 1,
       "model": [
-        "15",
+        "5",
         0
       ]
     },
@@ -232,7 +202,7 @@
       "lora_name": "minimax h3\\minimax_h3_turbo_4step_ema_ckpt500_pruned_comfyui.safetensors",
       "strength_model": 1,
       "model": [
-        "15",
+        "5",
         0
       ]
     },

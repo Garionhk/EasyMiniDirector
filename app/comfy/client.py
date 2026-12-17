@@ -223,7 +223,11 @@ class ComfyClient:
         try:
             r = self.session.post(
                 f"{self.base_url}/prompt",
-                json={"prompt": graph, "client_id": client_id},
+                # ComfyUI draws no previews unless it was started with an
+                # option for it or, as here, the job asks. latent2rgb needs no
+                # extra model and costs next to nothing.
+                json={"prompt": graph, "client_id": client_id,
+                      "extra_data": {"preview_method": "latent2rgb"}},
                 timeout=self.http_timeout,
             )
         except requests.RequestException as e:

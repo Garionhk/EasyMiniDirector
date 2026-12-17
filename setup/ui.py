@@ -21,7 +21,7 @@ from app import i18n
 from app.i18n import t
 from app.ui import theme
 from app.ui.scroll import fit_to_screen, vertical_scroll
-from setup import steps
+from setup import models, steps
 from setup.download import Progress, format_eta
 
 TITLE = "EasyMiniDirector Setup"
@@ -65,8 +65,9 @@ class SetupWindow(QMainWindow):
     #: WANTED that is short of its own page means the window opens with a
     #: scrollbar it did not need. 730, not 720: renaming EasyMiniMax to
     #: EasyMiniDirector lengthened the blurb enough to wrap onto an extra
-    #: line. Measured, not guessed - there is a test.
-    WANTED = (780, 730)
+    #: line. 850, not 730: the video models have a box of their own. Measured,
+    #: not guessed - there is a test.
+    WANTED = (780, 850)
     SMALLEST = (560, 320)
 
     def __init__(self):
@@ -129,6 +130,7 @@ class SetupWindow(QMainWindow):
         column.addWidget(blurb)
 
         column.addWidget(self._folder_box())
+        column.addWidget(self._models_box())
         column.addWidget(self._options_box())
 
         self.log = QPlainTextEdit()
@@ -189,10 +191,13 @@ class SetupWindow(QMainWindow):
 
         folder = self.folder.text()
         wanted = (self.want_ollama.isChecked(), self.want_model.isChecked())
+        groups = self._groups()
         self._build()
         self.folder.setText(folder)
         self.want_ollama.setChecked(wanted[0])
         self.want_model.setChecked(wanted[1])
+        for key, box in self.h3_boxes.items():
+            box.setChecked(key in groups)
         self._check_folder()
 
     def _folder_box(self) -> QWidget:
@@ -225,6 +230,52 @@ class SetupWindow(QMainWindow):
         self.folder_hint.setWordWrap(True)
         column.addWidget(self.folder_hint)
         return box
+
+    def _models_box(self) -> QWidget:
+        box = QFrame()
+        box.setObjectName("Panel")
+        box.setStyleSheet(
+            f"QFrame#Panel {{ background:{theme.SURFACE_2};"
+            f" border:1px solid {theme.LINE}; border-radius:9px; }}")
+        column = QVBoxLayout(box)
+        column.setContentsMargins(12, 11, 12, 11)
+        column.setSpacing(6)
+
+        label = QLabel(t("The video models  (MiniMax H3)"))
+        label.setObjectName("Heading")
+        column.addWidget(label)
+
+        self.h3_boxes: dict[str, QCheckBox] = {}
+        for key in (models.CORE, models.REFERENCES):
+            tick = QCheckBox()
+            tick.setChecked(True)
+            self.h3_boxes[key] = tick
+            column.addWidget(tick)
+
+        hint = QLabel(t(
+            "Files ComfyUI already has are not downloaded again, and a stopped "
+            "download carries on next time. Without the second one everything "
+            "works except reference pictures and voices."))
+        hint.setObjectName("Hint")
+        hint.setWordWrap(True)
+        column.addWidget(hint)
+        return box
+
+    def _groups(self) -> tuple[str, ...]:
+        return tuple(key for key, box in self.h3_boxes.items() if box.isChecked())
+
+    def _show_sizes(self, comfyui: str = "") -> None:
+        """Beside each tick box, what it would still download."""
+        labels = {models.CORE: t("Everything needed to make a video"),
+                  models.REFERENCES: t("The reference picture and voice model")}
+        for key, box in self.h3_boxes.items():
+            if comfyui:
+                size = models.still_to_fetch(models.missing([key], comfyui), comfyui)
+            else:
+                size = sum(m.bytes for m in models.in_groups([key]))
+            extra = t("{size} GB to download", size=f"{size / 1024 ** 3:.1f}") \
+                if size else t("already here")
+            box.setText(f"{labels[key]}  ({extra})")
 
     def _options_box(self) -> QWidget:
         box = QFrame()
@@ -275,6 +326,7 @@ class SetupWindow(QMainWindow):
     def _check_folder(self) -> None:
         """Say whether this is the right folder, before anything is written."""
         path = self.folder.text().strip()
+        self._show_sizes()
         if not path:
             self.folder_hint.setText(t("Choose the folder EasyAI.exe is in."))
             self.folder_hint.setStyleSheet(f"color:{theme.MUTED};")
@@ -294,6 +346,7 @@ class SetupWindow(QMainWindow):
             self.folder_hint.setText(message)
             self.folder_hint.setStyleSheet(f"color:{theme.OK};")
             self.install_btn.setEnabled(not self._finished)
+            self._show_sizes(comfyui or "")
         else:
             self.folder_hint.setText(t(
                 "No EasyAI.exe in that folder. Nothing will be installed until "
@@ -307,11 +360,14 @@ class SetupWindow(QMainWindow):
             easyai_dir=Path(self.folder.text().strip()),
             install_ollama=self.want_ollama.isChecked(),
             install_model=self.want_model.isChecked(),
+            h3_groups=self._groups(),
         )
         self.install_btn.setEnabled(False)
         self.folder.setEnabled(False)
         self.want_ollama.setEnabled(False)
         self.want_model.setEnabled(False)
+        for box in self.h3_boxes.values():
+            box.setEnabled(False)
         self.language.setEnabled(False)
         self.close_btn.setText(t("Stop"))
         self.log.setPlainText("")
@@ -355,6 +411,10 @@ class SetupWindow(QMainWindow):
         self.folder.setEnabled(True)
         self.want_ollama.setEnabled(True)
         self.want_model.setEnabled(self.want_ollama.isChecked())
+        for box in self.h3_boxes.values():
+            box.setEnabled(True)
+        self._check_folder()
+        self.install_btn.setEnabled(True)
 
         if report.ok:
             QMessageBox.information(self, TITLE, t(

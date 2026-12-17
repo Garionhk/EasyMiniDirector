@@ -61,6 +61,9 @@ class Preflight:
     #: Node types the graph needs that the server does not offer.
     unknown_nodes: list[str] = field(default_factory=list)
     missing_models: list[MissingModel] = field(default_factory=list)
+    #: The reference checkpoint, when it is not there. Kept apart because only
+    #: a render with a reference picture or voice needs it - the rest go ahead.
+    missing_references: list[MissingModel] = field(default_factory=list)
     #: What ModelAttentionBackend actually accepts here, or None when it could
     #: not be read. Passed straight to graph.apply so Turbo can degrade rather
     #: than have the whole prompt rejected.
@@ -136,7 +139,9 @@ def run(graph: dict, caps: Capabilities,
             wanted = overrides.get(f"{class_type}/{field_name}", value)
             if any(_normalise(o) == _normalise(wanted) for o in options):
                 continue
-            result.missing_models.append(MissingModel(
+            optional = node_id == roles.unet_ref2va != roles.unet_fl2va
+            (result.missing_references if optional
+             else result.missing_models).append(MissingModel(
                 role=role_of.get(node_id, class_type),
                 filename=wanted,
                 class_type=class_type,

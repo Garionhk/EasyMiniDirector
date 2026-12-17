@@ -21,6 +21,35 @@ fast.
 └───────────────────────┴────────────────┴──────────────┘
 ```
 
+## What's new in v1.2.0
+
+- **Setup downloads the video models.** EasyMiniDirector Setup now offers the
+  MiniMax H3 files the workflow needs, about 60 GB in all. It shows how much is
+  left to download, skips files ComfyUI already has (including ones EasyAI Setup
+  put on another drive), checks each file, and carries on where a stopped
+  download left off.
+- **The reference model is optional.** The 19.5 GB `ref2va` file has its own
+  tick box. Without it everything works except reference pictures and voices;
+  before, a missing one stopped every video.
+
+## What's new in v1.1.1
+
+- **The main video model is now the pruned one**,
+  `minimax_h3_fl2va_pruned_int8_convrot.safetensors` - the same file EasyAI
+  uses, so it is no longer a separate download.
+- **Works with Director 1.0.** The add-on changed its preview node, and ComfyUI
+  refused every render with *"Required input is missing: jpeg_quality"*. The
+  program no longer uses that node: the live preview is ComfyUI's own, with
+  nothing extra to download.
+- **Turbo needs Spectrum 0.2.30 or newer** on ComfyUI 0.48.2. EasyAI Setup 1.3.1
+  installs it.
+
+## What's new in v1.1.0
+
+- **Tested on ComfyUI 0.48.2**, the version EasyAI 1.3.0 installs and every
+  Easy* program now shares, so one EasyAI Setup run keeps them all in step. The
+  H3 Director workflow was checked against it node for node.
+
 ## Installing it
 
 Run **EasyMiniDirector Setup.exe**, point it at your EasyAI folder, and press
@@ -47,6 +76,7 @@ The installer fetches, skipping anything already present:
 | | |
 |---|---|
 | the two ComfyUI add-ons | a few hundred KB, downloaded as zips — no `git` needed |
+| the MiniMax H3 models | ~40 GB, plus ~20 GB for reference pictures and voices; two tick-boxes |
 | Ollama | ~1.6 GB, the official installer run quietly; no administrator |
 | `qwen2.5vl:7b` | ~6 GB, the vision model behind the ✨ buttons |
 
@@ -238,20 +268,23 @@ one goes missing later:
 
 | Add-on | Provides | Needed? |
 |---|---|---|
-| [ComfyUI-MiniMaxH3-Director](https://github.com/seesee75-commits/ComfyUI-MiniMaxH3-Director) | the timeline, the live preview, the last-frame saver | yes |
+| [ComfyUI-MiniMaxH3-Director](https://github.com/seesee75-commits/ComfyUI-MiniMaxH3-Director) | the timeline, the last-frame saver | yes |
 | [ComfyUI-Spectrum-MiniMax-H3](https://github.com/xmarre/ComfyUI-Spectrum-MiniMax-H3) | the accelerator behind Turbo | optional |
 
 `ModelAttentionBackend` is part of ComfyUI itself from 0.32.
 
-Five model files, which are **not** downloaded automatically — they come to about
-42 GB, and that is a decision to make with the size in front of you. If one is
-missing the program names it and points at
-[Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3).
+Six model files, about 60 GB. **EasyMiniDirector Setup** downloads them, and so
+does EasyAI Setup with Video ticked; whichever runs second skips what is already
+there. If one is missing the program names it. They come from
+[Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3) and, for the
+Turbo LoRA,
+[drbaph/MiniMax-H3-Turbo-Lora-ComfyUI](https://huggingface.co/drbaph/MiniMax-H3-Turbo-Lora-ComfyUI).
+Each goes in a `minimax h3` folder inside the one named here.
 
 | File | Folder |
 |---|---|
 | `minimax_h3_fl2va_*` | `models/diffusion_models/` |
-| `minimax_h3_ref2va_*` | `models/diffusion_models/` |
+| `minimax_h3_ref2va_*` (only for reference pictures and voices) | `models/diffusion_models/` |
 | `qwen3vl_32b_minimax_h3_*` | `models/text_encoders/` (or `models/clip/`) |
 | `minimax_h3_video_vae_*` | `models/vae/` |
 | `minimax_h3_audio_vae_*` | `models/vae/` |

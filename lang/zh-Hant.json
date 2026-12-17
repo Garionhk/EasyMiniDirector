@@ -87,7 +87,7 @@
   "{name} was not installed by this program, so it is left alone.": "{name} 不是這個程式安裝的，因此不會去動它。",
   "{name} could not be updated: {problem}": "{name} 無法更新：{problem}",
   "{name} is already the latest version.": "{name} 已經是最新版本。",
-  "The timeline and the live preview. Nothing works without it.": "時間軸與即時預覽。少了它什麼都不能做。",
+  "The timeline. Nothing works without it.": "時間軸。少了它什麼都不能做。",
   "The accelerator behind Turbo. Without it Turbo still works, just more slowly.": "Turbo 背後的加速器。沒有它 Turbo 仍然可用，只是比較慢。",
   "Installing its Python packages…": "正在安裝它需要的 Python 套件…",
   "Fetching {name}…": "正在取得 {name}…",
@@ -148,7 +148,6 @@
   "Ready to make a video.": "可以開始製作影片了。",
   "Restarting the AI engine…": "正在重新啟動 AI 引擎…",
   "This ComfyUI cannot see these model files:": "這個 ComfyUI 找不到下列模型檔案：",
-  "They can be downloaded from:": "可以從這裡下載：",
   "Put each one in the folder the workflow names, then press F5.": "把每一個放進工作流程指定的資料夾，然後按 F5。",
   "Missing models": "缺少模型",
   "1 more waiting": "還有 1 個排隊中",
@@ -305,7 +304,6 @@
   "The Ollama installer did not finish within half an hour. It may be waiting for an answer behind another window.": "Ollama 安裝程式在半小時內沒有完成。它可能被其他視窗擋住，正在等你回答。",
   "Ollama could not be installed: {problem}": "Ollama 無法安裝：{problem}",
   "  found EasyAI in {folder}": "  在 {folder} 找到 EasyAI",
-  "  {free} GB free, about {need} GB needed": "  可用空間 {free} GB，大約需要 {need} GB",
   "  fetching {model} (about 6 GB)…": "  正在取得 {model}（約 6 GB）…",
   "  settings written to {path}": "  設定已寫入 {path}",
   "Installed: {things}": "已安裝：{things}",
@@ -322,7 +320,6 @@
   "Fetching the vision model": "取得視覺模型",
   "Writing the settings": "寫入設定",
   "{folder} does not look like an EasyAI installation - there is no EasyAI.exe or settings.json in it.\n\nChoose the folder EasyAI.exe is in.": "{folder} 看起來不是 EasyAI 的安裝資料夾 — 裡面沒有 EasyAI.exe，也沒有 settings.json。\n\n請選擇 EasyAI.exe 所在的資料夾。",
-  "There is not enough room on that drive: {free} GB free, and about {need} GB is needed.": "那個磁碟空間不足：可用 {free} GB，大約需要 {need} GB。",
   "  {name} installed": "  {name} 安裝完成",
   "  the workflow is in place": "  工作流程已就位",
   "The workflow file is missing from this installer, so it cannot be installed.": "這個安裝程式裡面沒有工作流程檔案，因此無法安裝。",
@@ -362,5 +359,17 @@
   "Some of it did not work:": "下列項目沒有成功：",
   "_retired": {
     "1.  Describe your video in the box on the left. Say what you want to hear as well as see — this model makes its own sound.\n\n2.  Optionally cut it into shots in the middle, and describe each one. Drag the dividers to change how long each shot lasts.\n\n3.  Optionally add a picture of a person or thing to keep consistent right through the clip.\n\n4.  Leave it on Turbo while you are trying ideas out. Switch to Quality once you have something worth waiting for.\n\n5.  Press Create. The first render after starting up is always the slowest — the model is being read off disk.": "1.  在左邊的方框描述你的影片。這個模型會自己產生聲音，所以要說出你想聽到什麼，不只是想看到什麼。\n\n2.  也可以在中間把影片切成幾個鏡頭，分別描述。拖曳分隔線可以調整每個鏡頭的長度。\n\n3.  也可以加入人物或物件的圖片，讓它在整段影片中保持一致。\n\n4.  試想法的時候就放著用 Turbo。等到有值得等待的成果，再切換到品質。\n\n5.  按下「開始製作」。開機後的第一次生成永遠最慢 — 那是在從硬碟讀取模型。"
-  }
+  },
+  "Fetching the video models": "正在取得影片模型",
+  "  {drive}  {free} GB free, about {need} GB needed": "  {drive}  剩 {free} GB，大約需要 {need} GB",
+  "There is not enough room on {drive} - {free} GB free, and about {need} GB is needed.": "{drive} 空間不足：只剩 {free} GB，大約需要 {need} GB。",
+  "EasyAI has no ComfyUI yet, so there is nowhere to put them. Run EasyAI Setup, then this again.": "EasyAI 還沒有 ComfyUI，所以沒有地方可以放模型。請先執行 EasyAI Setup，再執行一次這個程式。",
+  "  fetching {name} ({size} GB)": "  正在取得 {name}（{size} GB）",
+  "The video models  (MiniMax H3)": "影片模型  (MiniMax H3)",
+  "Files ComfyUI already has are not downloaded again, and a stopped download carries on next time. Without the second one everything works except reference pictures and voices.": "ComfyUI 已經有的檔案不會重新下載，中斷的下載下次會接著繼續。沒有第二個模型也能用，只是不能使用參考圖片和參考聲音。",
+  "Everything needed to make a video": "製作影片需要的所有檔案",
+  "The reference picture and voice model": "參考圖片與參考聲音的模型",
+  "{size} GB to download": "需下載 {size} GB",
+  "already here": "已經有了",
+  "EasyMiniDirector Setup can download them for you. Or get them yourself from:": "EasyMiniDirector Setup 可以幫你下載。也可以自己從這裡下載："
 }

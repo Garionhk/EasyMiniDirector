@@ -28,6 +28,7 @@ from app.i18n import N, t
 MAX_SEED = 2 ** 53 - 1
 
 DIRECTOR = "MiniMaxH3DirectorCS"
+#: The Director's own preview node. Never sent: see _drop_preview_nodes.
 PREVIEW = "MiniMaxH3PreviewOverrideCS"
 SPECTRUM = "SpectrumApplyMiniMaxH3"
 ATTENTION = "ModelAttentionBackend"
@@ -41,7 +42,7 @@ LASTFRAME_ID = "easyminidirector_lastframe"
 #: ahead without it. The Director and the samplers are the workflow; Spectrum
 #: and the attention backend only matter on the Turbo path, and the app can
 #: degrade rather than refuse.
-ESSENTIAL = (DIRECTOR, PREVIEW, "UNETLoader", "CLIPLoader", "VAELoader",
+ESSENTIAL = (DIRECTOR, "UNETLoader", "CLIPLoader", "VAELoader",
              "BasicScheduler", "SamplerCustomAdvanced", "CreateVideo", "SaveVideo")
 
 
@@ -94,7 +95,6 @@ def _source_of(graph: dict, node_id: str, input_name: str) -> str | None:
 class Roles:
     """Every node this app writes to, found by what it is rather than its id."""
     director: str
-    preview: str = ""
     scheduler: str = ""
     turbo_lora: str = ""
     spectrum: str = ""
@@ -120,7 +120,6 @@ def resolve(graph: dict) -> Roles:
 
     director = _by_class(graph, DIRECTOR)[0]
     roles = Roles(director=director)
-    roles.preview = _one(graph, PREVIEW) or ""
     roles.scheduler = _one(graph, "BasicScheduler") or ""
     roles.spectrum = _one(graph, SPECTRUM) or ""
     roles.attention = _one(graph, ATTENTION) or ""
@@ -171,6 +170,48 @@ def _set(graph: dict, node_id: str, input_name: str, value,
     return True
 
 
+def _drop_preview_nodes(graph: dict) -> None:
+    """Take the Director's preview node out, joining up what it sat between.
+
+    It only passes the model through, and its pictures go to a panel inside
+    ComfyUI's own page, so this app never showed them. Director 1.0 also changed
+    its inputs and made it insist on a separate preview VAE (taeh3), which gets
+    the whole render refused. The live preview here is ComfyUI's built-in one,
+    asked for in ComfyClient.queue.
+
+    The bundled workflow no longer has the node. This is for a copy of the file
+    left over from before, which would otherwise keep failing.
+    """
+    for node_id in _by_class(graph, PREVIEW):
+        source = graph[node_id].get("inputs", {}).get("model")
+        if not isinstance(source, list):
+            continue
+        for node in graph.values():
+            inputs = node.get("inputs", {}) if isinstance(node, dict) else {}
+            for name, value in inputs.items():
+                if isinstance(value, list) and value and str(value[0]) == node_id:
+                    inputs[name] = list(source)
+        del graph[node_id]
+
+
+def _drop_reference_model(graph: dict, roles: Roles) -> None:
+    """Leave out the second checkpoint when nothing in this render uses it.
+
+    The Director would not load it anyway, but ComfyUI checks that every file
+    a prompt names exists before running any of it. Left in, somebody who
+    skipped that 20 GB download could not make a video at all.
+    """
+    node_id = roles.unet_ref2va
+    if not node_id or node_id == roles.unet_fl2va:
+        return
+    del graph[roles.director]["inputs"]["model_ref2va"]
+    used = any(isinstance(value, list) and value and str(value[0]) == node_id
+               for node in graph.values() if isinstance(node, dict)
+               for value in (node.get("inputs") or {}).values())
+    if not used:
+        del graph[node_id]
+
+
 def choose_attention(wanted: str, options: list[str] | None,
                      report: Report) -> str:
     """The attention backend to actually ask for.
@@ -206,6 +247,7 @@ def apply(graph: dict, storyboard: timeline.Storyboard, profile: Profile, *,
     nothing behind to confuse the next one.
     """
     patched = copy.deepcopy(graph)
+    _drop_preview_nodes(patched)
     roles = resolve(patched)
     report = Report(profile=profile.key)
 
@@ -232,6 +274,9 @@ def apply(graph: dict, storyboard: timeline.Storyboard, profile: Profile, *,
          storyboard.local_prompts(), report, "local_prompts")
     _set(patched, roles.director, "segment_lengths",
          storyboard.segment_lengths(), report, "segment_lengths")
+
+    if not storyboard.uses_references:
+        _drop_reference_model(patched, roles)
 
     # -- the render window ------------------------------------------------
     # All six are written together. The node resolves the window from whichever

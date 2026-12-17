@@ -322,3 +322,89 @@ def test_a_voice_reports_as_using_references(raw, board):
     board.voice = Voice(audio="v.wav")
     _, report = G.apply(raw, board, TURBO, uploaded_voice="v.wav")
     assert report.references is True
+
+
+# -- the Director's preview node -------------------------------------------
+
+def test_the_bundled_workflow_does_not_use_the_directors_preview_node(raw):
+    assert not [n for n in raw.values() if n["class_type"] == G.PREVIEW]
+
+
+def test_an_older_workflow_file_has_its_preview_node_bypassed(raw):
+    """Director 1.0 refuses the node as older workflow files wire it."""
+    old = copy.deepcopy(raw)
+    old["15"] = {"class_type": G.PREVIEW,
+                 "inputs": {"webp_quality": 80, "model": ["5", 0], "vae": ["3", 0]}}
+    old["380:8"]["inputs"]["model"] = ["15", 0]
+    old["380:388"]["inputs"]["model"] = ["15", 0]
+    board = Storyboard(global_prompt="x")
+    patched, _ = G.apply(old, board, TURBO, seed=1)
+    expected, _ = G.apply(raw, board, TURBO, seed=1)
+    assert patched == expected
+    assert "15" in old, "the original must not be touched"
+
+
+def test_a_render_asks_comfyui_for_live_previews():
+    from app.comfy.client import ComfyClient
+    sent = {}
+
+    class Reply:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {"prompt_id": "p"}
+
+    class Session:
+        @staticmethod
+        def post(url, json=None, timeout=None):
+            sent.update(json)
+            return Reply()
+
+    client = ComfyClient()
+    client.session = Session()
+    client.queue({"1": {}})
+    assert sent["extra_data"]["preview_method"] == "latent2rgb"
+
+
+# -- the reference model is optional ---------------------------------------
+
+class _Caps:
+    """A ComfyUI that has everything except the files named."""
+    available, error = True, ""
+
+    def __init__(self, raw, *absent):
+        self.files = {v for n in raw.values() for v in n["inputs"].values()
+                      if isinstance(v, str) and not any(a in v for a in absent)}
+
+    def has_node(self, _name):
+        return True
+
+    def model_options(self, _class, _field):
+        return sorted(self.files)
+
+    def enum_options(self, _class, _field):
+        return None
+
+
+def test_a_plain_render_does_not_name_the_reference_model(raw, board):
+    """ComfyUI refuses a prompt that names a file it does not have, used or not."""
+    patched, _ = G.apply(raw, board, TURBO)
+    assert "ref2va" not in json.dumps(patched)
+    assert "model_ref2va" not in patched[G.resolve(raw).director]["inputs"]
+
+
+def test_a_reference_render_keeps_both_models(raw, board):
+    board.subjects = [Subject(image="fox.png", description="a fox")]
+    assert board.uses_references
+    patched, _ = G.apply(raw, board, TURBO, uploaded={0: "fox.png", 1: "fox.png"})
+    roles = G.resolve(patched)
+    assert "ref2va" in patched[roles.unet_ref2va]["inputs"]["unet_name"]
+    assert "fl2va" in patched[roles.unet_fl2va]["inputs"]["unet_name"]
+
+
+def test_only_the_reference_model_may_be_missing(raw):
+    without_references = preflight.run(raw, _Caps(raw, "ref2va"))
+    assert without_references.ok
+    assert [m.role for m in without_references.missing_references] == ["unet_ref2va"]
+    assert not preflight.run(raw, _Caps(raw, "fl2va")).ok

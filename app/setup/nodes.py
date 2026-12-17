@@ -58,8 +58,8 @@ REQUIRED: tuple[Pack, ...] = (
     Pack(
         name="ComfyUI-MiniMaxH3-Director",
         url="https://github.com/seesee75-commits/ComfyUI-MiniMaxH3-Director",
-        provides=("MiniMaxH3DirectorCS", "MiniMaxH3PreviewOverrideCS"),
-        why=N("The timeline and the live preview. Nothing works without it."),
+        provides=("MiniMaxH3DirectorCS",),
+        why=N("The timeline. Nothing works without it."),
         required=True,
     ),
     Pack(

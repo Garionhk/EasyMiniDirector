@@ -23,8 +23,9 @@ from app.llm.ollama import DEFAULT_URL, Ollama, best_vision_model
 from app.llm.ollama import pull as pull_model
 from app.paths import APP_FOLDER, resource_dir
 from app.setup import nodes as node_setup
+from setup import models as h3_models
 from setup import ollama_install
-from setup.download import Cancelled, DownloadError, free_space
+from setup.download import Cancelled, DownloadError, download, free_space
 
 #: The vision model the prompt helper is set up with. Any vision model works;
 #: this one is the suggestion, and it is what the program pre-selects.
@@ -69,6 +70,8 @@ class Choices:
     easyai_dir: Path
     install_ollama: bool = True
     install_model: bool = True
+    #: Which MiniMax H3 files to fetch: groups from setup/models.py.
+    h3_groups: tuple[str, ...] = (h3_models.CORE, h3_models.REFERENCES)
 
 
 def looks_like_easyai(folder: Path | str) -> bool:
@@ -178,6 +181,9 @@ class Installer:
             (t("Installing Ollama"), self.install_ollama),
             (t("Fetching the vision model"), self.install_model),
             (t("Writing the settings"), self.write_settings),
+            # Last, because it can take hours: whoever stops it still has a
+            # program that is installed and knows where ComfyUI is.
+            (t("Fetching the video models"), self.install_h3_models),
         )
 
         for index, (title, step) in enumerate(steps, start=1):
@@ -223,16 +229,26 @@ class Installer:
         if not self.choices.install_model:
             wanted -= 6 * 1024 ** 3
 
-        available = free_space(self.easyai_dir)
-        self._say(t("  {free} GB free, about {need} GB needed",
+        # ComfyUI, and so the video models, may be on another drive.
+        needs = {self.easyai_dir.resolve().anchor: [self.easyai_dir, wanted]}
+        comfyui = read_easyai_settings(self.easyai_dir).get("comfyui_dir")
+        if comfyui and self.choices.h3_groups:
+            root = h3_models.comfyui_root(comfyui)
+            size = h3_models.still_to_fetch(
+                h3_models.missing(self.choices.h3_groups, comfyui), comfyui)
+            needs.setdefault(root.resolve().anchor, [root, 0])[1] += size
+
+        for drive, (where, wanted) in needs.items():
+            available = free_space(where)
+            self._say(t("  {drive}  {free} GB free, about {need} GB needed",
+                        drive=drive, free=f"{available / 1024 ** 3:.0f}",
+                        need=f"{wanted / 1024 ** 3:.0f}"))
+            if available < wanted:
+                raise SetupError(t(
+                    "There is not enough room on {drive} - {free} GB free, and "
+                    "about {need} GB is needed.", drive=drive,
                     free=f"{available / 1024 ** 3:.0f}",
                     need=f"{wanted / 1024 ** 3:.0f}"))
-        if available < wanted:
-            raise SetupError(t(
-                "There is not enough room on that drive: {free} GB free, and "
-                "about {need} GB is needed.",
-                free=f"{available / 1024 ** 3:.0f}",
-                need=f"{wanted / 1024 ** 3:.0f}"))
 
     # -- 3. the program ----------------------------------------------------
     def install_program(self) -> None:
@@ -437,6 +453,38 @@ class Installer:
             json.dump(current, f, indent=2, ensure_ascii=False)
         os.replace(temporary, path)
         self._say(t("  settings written to {path}", path=path))
+
+
+    # -- 9. the video models -----------------------------------------------
+    def install_h3_models(self) -> None:
+        if not self.choices.h3_groups:
+            self._say(t("  skipped, as asked"))
+            return
+        comfyui = self.settings.get("comfyui_dir")
+        if not comfyui or not h3_models.comfyui_root(comfyui).is_dir():
+            raise DownloadError(t(
+                "EasyAI has no ComfyUI yet, so there is nowhere to put them. "
+                "Run EasyAI Setup, then this again."))
+
+        todo = h3_models.missing(self.choices.h3_groups, comfyui)
+        for model in h3_models.in_groups(self.choices.h3_groups):
+            if model not in todo:
+                self._say(t("  {name} is already here", name=model.filename))
+                self.report.skipped.append(model.filename)
+        for model in todo:
+            if self._stop():
+                raise Cancelled(model.filename)
+            self._say(t("  fetching {name} ({size} GB)", name=model.filename,
+                        size=f"{model.bytes / 1024 ** 3:.1f}"))
+            try:
+                download(model.url, h3_models.target(model, comfyui),
+                         expected_bytes=model.bytes, sha256=model.sha256,
+                         on_progress=self._progress, should_stop=self._stop)
+                self.report.done.append(model.filename)
+            except DownloadError as e:
+                # The others are still worth having.
+                self._say(f"  !! {e}")
+                self.report.failed.append(f"{model.filename}: {e}")
 
 
 def summarise(report: Report, choices: Choices) -> str:

@@ -80,3 +80,6 @@ secrets.json
 !build_common.py
 !workflows/**/*.json
 !lang/*.json
+
+# Versioned release folders made from dist/ (their zips are ignored above)
+EasyMiniDirector V*/

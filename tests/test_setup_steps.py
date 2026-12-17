@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from setup import models as h3_models
 from setup import steps
 
 
@@ -71,7 +72,15 @@ def bundle(monkeypatch, tmp_path):
     return folder
 
 
+@pytest.fixture(autouse=True)
+def no_real_downloads(monkeypatch):
+    """These files are 60 GB. A test that forgets to fake them must fail."""
+    monkeypatch.setattr(steps, "download",
+                        lambda url, *a, **k: pytest.fail(f"it tried to download {url}"))
+
+
 def _choices(easyai, **kwargs):
+    kwargs.setdefault("h3_groups", ())
     return steps.Choices(easyai_dir=easyai, **kwargs)
 
 
@@ -321,3 +330,115 @@ def test_easyais_settings_are_read_even_with_a_byte_order_mark(easyai):
     (easyai / "settings.json").write_bytes(
         b"\xef\xbb\xbf" + json.dumps({"comfyui_dir": r"E:\Somewhere"}).encode())
     assert steps.read_easyai_settings(easyai) == {"comfyui_dir": r"E:\Somewhere"}
+
+
+# -- the video models ------------------------------------------------------
+
+BOTH = (h3_models.CORE, h3_models.REFERENCES)
+
+
+@pytest.fixture
+def downloads(monkeypatch):
+    """Files of the right name and no real size, and a list of what was asked."""
+    import dataclasses
+    monkeypatch.setattr(h3_models, "MODELS", tuple(
+        dataclasses.replace(m, bytes=10 + i) for i, m in enumerate(h3_models.MODELS)))
+    asked = []
+
+    def fake(url, target, expected_bytes=0, sha256="", on_progress=None, should_stop=None):
+        assert len(sha256) == 64
+        asked.append(Path(target))
+        Path(target).parent.mkdir(parents=True, exist_ok=True)
+        Path(target).write_bytes(b"0" * expected_bytes)
+
+    monkeypatch.setattr(steps, "download", fake)
+    return asked
+
+
+def _run(easyai, groups, **kwargs):
+    return steps.Installer(_choices(easyai, install_ollama=False, install_model=False,
+                                    h3_groups=groups), **kwargs).run()
+
+
+def test_the_list_is_exactly_what_the_workflow_loads():
+    """A renamed model in one and not the other is a 20 GB download for nothing."""
+    workflow = Path(__file__).resolve().parent.parent / "workflows" / steps.WORKFLOW
+    graph = json.loads(workflow.read_text(encoding="utf-8"))
+    loaded = {value for node in graph.values() for key, value in node["inputs"].items()
+              if key in ("unet_name", "clip_name", "vae_name", "lora_name")}
+    assert loaded == {m.name for m in h3_models.MODELS}
+
+
+def test_the_video_models_land_where_the_workflow_looks(easyai, offline, downloads, tmp_path):
+    assert _run(easyai, BOTH).ok
+    root = tmp_path / "ComfyUI_portable" / "ComfyUI" / "models"
+    assert len(downloads) == 6
+    assert root / "diffusion_models" / "minimax h3" / \
+        "minimax_h3_fl2va_pruned_int8_convrot.safetensors" in downloads
+    downloads.clear()
+    assert _run(easyai, BOTH).ok and not downloads, "a second run downloaded again"
+
+
+def test_the_reference_model_can_be_left_out(easyai, offline, downloads):
+    assert _run(easyai, (h3_models.CORE,)).ok
+    assert len(downloads) == 5 and not any("ref2va" in p.name for p in downloads)
+
+
+def test_models_kept_on_another_drive_are_found(easyai, offline, downloads, tmp_path):
+    shelf = tmp_path / "AI Models"
+    for m in h3_models.MODELS:
+        place = m.under(shelf / m.folder)
+        place.parent.mkdir(parents=True, exist_ok=True)
+        place.write_bytes(b"0" * m.bytes)
+    kinds = "".join(f"    {k}: |\n        {(shelf / k).as_posix()}\n"
+                    for k in ("clip", "diffusion_models", "loras", "vae"))
+    (tmp_path / "ComfyUI_portable" / "ComfyUI" / "extra_model_paths.yaml").write_text(
+        "easyai_setup:\n" + kinds, encoding="utf-8")       # as EasyAI Setup writes it
+    assert _run(easyai, BOTH).ok and not downloads
+
+
+def test_a_half_copied_model_is_not_taken_for_the_real_thing(easyai, offline, downloads, tmp_path):
+    _run(easyai, BOTH)
+    broken = downloads[0]
+    broken.write_bytes(b"0")
+    downloads.clear()
+    _run(easyai, BOTH)
+    assert downloads == [broken]
+
+
+def test_stopping_the_big_download_leaves_a_working_program(easyai, offline, downloads, monkeypatch):
+    def stopped(*a, **k):
+        raise steps.Cancelled("x")
+    monkeypatch.setattr(steps, "download", stopped)
+    report = _run(easyai, BOTH)
+    assert report.failed == ["Stopped."]
+    assert "comfyui_dir" in json.loads(
+        (easyai / "EasyMiniDirector" / "settings.json").read_text(encoding="utf-8"))
+
+
+def test_one_failed_model_does_not_stop_the_others(easyai, offline, downloads, monkeypatch):
+    fake = steps.download
+
+    def flaky(url, *a, **k):
+        if "video_vae" in url:
+            raise steps.DownloadError("no route to host")
+        return fake(url, *a, **k)
+    monkeypatch.setattr(steps, "download", flaky)
+    report = _run(easyai, BOTH)
+    assert len(report.failed) == 1 and "video_vae" in report.failed[0]
+    assert len(downloads) == 5
+
+
+def test_the_space_check_counts_the_models_and_what_is_already_fetched(easyai, monkeypatch):
+    said = []
+    monkeypatch.setattr(steps, "free_space", lambda p: 30 * 1024 ** 3)
+    installer = steps.Installer(_choices(easyai, install_ollama=False, install_model=False,
+                                         h3_groups=BOTH), on_say=said.append)
+    with pytest.raises(steps.SetupError, match="not enough room"):
+        installer.check_space()
+    comfyui = steps.read_easyai_settings(easyai)["comfyui_dir"]
+    whole = h3_models.still_to_fetch(list(h3_models.MODELS), comfyui)
+    part = h3_models.target(h3_models.MODELS[0], comfyui)
+    part.parent.mkdir(parents=True)
+    part.with_suffix(".safetensors.part").write_bytes(b"0" * 1000)
+    assert h3_models.still_to_fetch(list(h3_models.MODELS), comfyui) == whole - 1000
